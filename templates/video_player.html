@@ -60,6 +60,7 @@
             justify-content: center;
             gap: 15px;
             flex-wrap: wrap;
+            transition: all 0.3s ease;
         }
 
         .btn {
@@ -79,19 +80,33 @@
             box-shadow: 0 5px 15px rgba(0,0,0,0.3);
         }
 
-        .btn-back {
-            background: rgba(255,255,255,0.2);
-            color: white;
+        .btn-back { background: rgba(255,255,255,0.2); color: white; }
+        .btn-download { background: #28a745; color: white; }
+        .btn-discover { background: #ff6b6b; color: white; }
+        .btn-skip { background: rgba(255,255,255,0.15); color: white; }
+
+        .speed-control {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 15px;
+            background: rgba(255,255,255,0.1);
+            padding: 10px 20px;
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+            transition: all 0.3s ease;
         }
 
-        .btn-download {
-            background: #28a745;
-            color: white;
+        .speed-control input[type="range"] {
+            width: 200px;
+            accent-color: #ffcc00;
         }
 
-        .btn-discover {
-            background: #ff6b6b;
-            color: white;
+        .volume-display {
+            margin-top: 10px;
+            font-size: 14px;
+            opacity: 0.9;
         }
 
         .video-info {
@@ -102,27 +117,60 @@
             backdrop-filter: blur(10px);
         }
 
-        .error-message {
-            background: rgba(255,0,0,0.2);
-            padding: 15px;
-            border-radius: 10px;
-            margin: 20px 0;
-            border: 1px solid rgba(255,0,0,0.3);
+        /* === FULLSCREEN ÖZEL TASARIM === */
+        .video-full-header {
+            position: absolute;
+            top: 15px;
+            left: 20px;
+            color: white;
+            text-align: left;
+            opacity: 0;
+            transform: translateY(-20px);
+            transition: all 0.4s ease;
+            z-index: 15;
+        }
+
+        .video-full-header .title {
+            font-size: 18px;
+            font-weight: bold;
+            text-shadow: 0 2px 6px rgba(0,0,0,0.6);
+        }
+
+        .video-full-header .channel {
+            font-size: 14px;
+            opacity: 0.85;
+        }
+
+        .fullscreen-active .video-full-header {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .fullscreen-active .controls,
+        .fullscreen-active .speed-control {
+            position: absolute;
+            bottom: 25px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 12;
+        }
+
+        /* Küçük fade animasyonu */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .fullscreen-active .video-full-header,
+        .fullscreen-active .controls {
+            animation: fadeIn 0.4s ease;
         }
 
         @media (max-width: 768px) {
-            .video-title {
-                font-size: 18px;
-            }
-
-            .controls {
-                flex-direction: column;
-                align-items: center;
-            }
-
-            .btn {
-                width: 200px;
-            }
+            .video-title { font-size: 18px; }
+            .controls { flex-direction: column; align-items: center; }
+            .btn { width: 200px; }
+            .speed-control { flex-direction: column; }
         }
     </style>
 </head>
@@ -130,17 +178,39 @@
     <div class="container">
         <div class="video-title">{{ video_title }}</div>
 
-        <div class="video-player">
+        <div class="video-player" id="videoContainer">
             <div class="loading" id="loading">📹 Video yükleniyor...</div>
+
             <video controls autoplay preload="auto" id="videoPlayer">
                 <source src="{{ url_for('static', filename=video_file) }}" type="video/mp4">
                 Tarayıcınız video oynatmayı desteklemiyor.
             </video>
+
+            <!-- 🔝 Fullscreen başlık -->
+            <div class="video-full-header" id="videoHeader">
+                <div class="title">{{ video_title }}</div>
+                <div class="channel">özgür yutup kanalı</div>
+            </div>
         </div>
+
+        <!-- 🎮 Kontroller -->
+        <div class="controls" id="mainControls">
+            <button class="btn btn-skip" id="back10">⏪ 10s Geri</button>
+            <button class="btn btn-skip" id="forward10">⏩ 10s İleri</button>
+        </div>
+
+        <div class="speed-control" id="speedControl">
+            <label for="speedRange">⚡ Hız:</label>
+            <input type="range" id="speedRange" min="0.1" max="4" step="0.05" value="1">
+            <span id="speedValue">1.00x</span>
+        </div>
+
+        <div class="volume-display" id="volumeDisplay">🔊 Ses: 100%</div>
 
         <div class="video-info">
             <strong>📁 Dosya:</strong> {{ video_file }}<br>
-            <strong>🔗 Orijinal:</strong> <a href="{{ original_url }}" target="_blank" style="color: #87ceeb;">YouTube'da Görüntüle</a>
+            <strong>🔗 Orijinal:</strong>
+            <a href="{{ original_url }}" target="_blank" style="color: #87ceeb;">YouTube'da Görüntüle</a>
         </div>
 
         <div class="controls">
@@ -157,49 +227,59 @@
     <script>
         const video = document.getElementById('videoPlayer');
         const loading = document.getElementById('loading');
+        const back10 = document.getElementById('back10');
+        const forward10 = document.getElementById('forward10');
+        const speedRange = document.getElementById('speedRange');
+        const speedValue = document.getElementById('speedValue');
+        const volumeDisplay = document.getElementById('volumeDisplay');
+        const container = document.getElementById('videoContainer');
 
-        // Video yüklendiğinde loading'i gizle
-        video.addEventListener('loadstart', function() {
-            loading.style.display = 'block';
-        });
+        // === Ses göstergesi ===
+        function updateVolumeDisplay() {
+            const percent = Math.round(video.volume * 100);
+            volumeDisplay.textContent = `🔊 Ses: ${percent}%`;
+        }
+        updateVolumeDisplay();
+        video.addEventListener('volumechange', updateVolumeDisplay);
 
-        video.addEventListener('canplay', function() {
-            loading.style.display = 'none';
-        });
-
-        video.addEventListener('error', function() {
+        // === Yükleme ===
+        video.addEventListener('loadstart', () => loading.style.display = 'block');
+        video.addEventListener('canplay', () => loading.style.display = 'none');
+        video.addEventListener('error', () => {
             loading.innerHTML = '❌ Video yüklenemedi. <a href="' + video.src + '" style="color: #87ceeb;">Direkt linke tıkla</a>';
         });
 
-        // Klavye kısayolları
-        document.addEventListener('keydown', function(e) {
-            if (e.code === 'Space') {
-                e.preventDefault();
-                if (video.paused) {
-                    video.play();
-                } else {
-                    video.pause();
-                }
-            }
+        // === Geri / İleri ===
+        back10.addEventListener('click', () => video.currentTime = Math.max(0, video.currentTime - 10));
+        forward10.addEventListener('click', () => video.currentTime = Math.min(video.duration, video.currentTime + 10));
 
-            if (e.code === 'ArrowLeft') {
-                video.currentTime -= 10;
-            }
-
-            if (e.code === 'ArrowRight') {
-                video.currentTime += 10;
-            }
-
-            if (e.code === 'ArrowUp') {
-                e.preventDefault();
-                video.volume = Math.min(1, video.volume + 0.1);
-            }
-
-            if (e.code === 'ArrowDown') {
-                e.preventDefault();
-                video.volume = Math.max(0, video.volume - 0.1);
-            }
+        // === Hız ===
+        speedRange.addEventListener('input', () => {
+            const speed = parseFloat(speedRange.value);
+            video.playbackRate = speed;
+            speedValue.textContent = speed.toFixed(2) + 'x';
         });
+
+        // === Klavye kısayolları ===
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') { e.preventDefault(); video.paused ? video.play() : video.pause(); }
+            if (e.code === 'ArrowLeft') video.currentTime -= 10;
+            if (e.code === 'ArrowRight') video.currentTime += 10;
+            if (e.code === 'ArrowUp') { e.preventDefault(); video.volume = Math.min(1, video.volume + 0.1); }
+            if (e.code === 'ArrowDown') { e.preventDefault(); video.volume = Math.max(0, video.volume - 0.1); }
+        });
+
+        // === Fullscreen olayları ===
+        function toggleFullscreenClass() {
+            if (document.fullscreenElement || document.webkitFullscreenElement) {
+                container.classList.add('fullscreen-active');
+            } else {
+                container.classList.remove('fullscreen-active');
+            }
+        }
+
+        document.addEventListener('fullscreenchange', toggleFullscreenClass);
+        document.addEventListener('webkitfullscreenchange', toggleFullscreenClass);
     </script>
 </body>
 </html>

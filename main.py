@@ -1,6 +1,7 @@
 from flask import Flask, request, render_template, redirect, url_for, send_from_directory
 import os
 from pytubefix import YouTube, Search
+import random
 
 username = "sokulyegeni"
 password = "dOKUZakadar"
@@ -48,7 +49,157 @@ def main_page():
             print(error_message)
 
     return render_template('index.html', video_url=video_url, error=error_message)
+# main.py'ye eklenecek optimize shorts route
 
+# main.py'ye eklenecek optimize shorts route
+
+@app.route('/shorts')
+def shorts():
+
+    shorts_queries = [
+        'tyt matematik kısa anlatım', 'ayt fizik özet', 'tyt geometri',
+        'ayt kimya formül', 'tyt biyoloji özet',
+        'bilim shorts', 'fizik deneyi', 'matematik hileleri',
+        'teknoloji haberleri','savunma sanayii',
+        'forza horizon shorts', 'valorant highlights', 'lol montage',
+        'lofi beats', 'study music', 'phonk remix',
+        'tarih kısa anlatım', 'coğrafya bilgi', 'uzay shorts'
+    ]
+
+    videos = []
+    used_queries = []
+
+    try:
+        # Her seferinde farklı query'ler kullan
+        available_queries = shorts_queries.copy()
+
+        while len(videos) < 12 and available_queries:
+            query = random.choice(available_queries)
+            available_queries.remove(query)
+            used_queries.append(query)
+
+            try:
+                s = Search(query)
+                results = list(s.videos)
+
+                for video in results[:10]:
+                    try:
+                        # 10-60 saniye arası shorts
+                        if video.length and 10 <= video.length <= 60:
+                            # Aynı videoyu iki kez ekleme
+                            if not any(v['video_id'] == video.video_id for v in videos):
+                                videos.append({
+                                    'title': video.title.replace('[','').replace(']','')[:70],
+                                    'url': video.watch_url,
+                                    'video_id': video.video_id,
+                                    'thumbnail': f"https://i.ytimg.com/vi/{video.video_id}/maxresdefault.jpg",
+                                    'channel': video.author[:30] if video.author else '?',
+                                    'length': video.length,
+                                    'query': query  # Hangi aramadan geldiğini kaydet
+                                })
+
+                            if len(videos) >= 12:
+                                break
+                    except:
+                        continue
+            except Exception as e:
+                print(f"[SHORTS] Query hatası ({query}): {e}")
+                continue
+
+    except Exception as e:
+        print(f"[SHORTS] Genel hata: {e}")
+
+    # Videoları karıştır (aynı kategoriden arka arkaya gelmesin)
+    random.shuffle(videos)
+
+    print(f"[SHORTS] {len(videos)} video yüklendi. Kullanılan aramalar: {used_queries}")
+
+    return render_template('shorts_fast.html', videos=videos)
+
+
+# Video indirme fonksiyonu - arka planda indir
+@app.route('/download_short', methods=['POST'])
+def download_short():
+    import os, time
+    from flask import jsonify
+
+    try:
+        url = request.json.get('url')
+        print(f"[SHORTS] Video indiriliyor: {url}")
+
+        static_folder = "static"
+        if os.path.exists(static_folder):
+            cleaned = 0
+            for filename in os.listdir(static_folder):
+                if filename.startswith("short_"):
+                    try:
+                        file_path = os.path.join(static_folder, filename)
+                        if os.path.isfile(file_path):
+                            if (time.time() - os.path.getmtime(file_path)) > 30:
+                                os.remove(file_path)
+                                cleaned += 1
+                    except Exception as e:
+                        print(f"[SHORTS] Silme hatası: {e}")
+
+            if cleaned > 0:
+                print(f"[SHORTS] {cleaned} eski video temizlendi")
+
+        # Yeni video indir
+        timestamp = str(int(time.time()))
+        filename = f"short_{timestamp}.mp4"
+
+        if not os.path.exists(static_folder):
+            os.makedirs(static_folder)
+
+        print(f"[SHORTS] YouTube bağlantısı kuruluyor...")
+        yt = YouTube(url)
+
+        print(f"[SHORTS] Video başlığı: {yt.title[:50]}")
+
+        # 480p stream bul (hız ve kalite dengesi)
+        stream = yt.streams.filter(
+            progressive=True, 
+            file_extension='mp4',
+            resolution='480p'
+        ).first()
+
+        # 480p yoksa 360p dene
+        if not stream:
+            stream = yt.streams.filter(
+                progressive=True, 
+                file_extension='mp4',
+                resolution='360p'
+            ).first()
+
+        # Hala yoksa en yakın kaliteyi al
+        if not stream:
+            stream = yt.streams.filter(progressive=True, file_extension='mp4').order_by('resolution').first()
+
+        # Son çare
+        if not stream:
+            stream = yt.streams.get_lowest_resolution()
+
+        print(f"[SHORTS] Stream: {stream.resolution} - {stream.filesize // 1024}KB")
+        print(f"[SHORTS] İndiriliyor: {filename}")
+
+        stream.download(static_folder, filename=filename)
+
+        file_size = os.path.getsize(os.path.join(static_folder, filename)) // 1024
+        print(f"[SHORTS] ✓ İndirme tamamlandı: {filename} ({file_size}KB)")
+
+        return jsonify({
+            'success': True,
+            'filename': filename,
+            'title': yt.title
+        })
+
+    except Exception as e:
+        error_msg = str(e)
+        print(f"[SHORTS] ✗ HATA: {error_msg}")
+        return jsonify({
+            'success': False, 
+            'error': error_msg
+        }), 500
 @app.route('/play_video', methods=['POST'])
 def play_video():
     import time
@@ -103,7 +254,7 @@ def kesfet(category=None):
     search_query = request.args.get("search", "").strip()
 
     categories = {
-        'muzik': ['türkçe rap', 'cover şarkılar', 'remix', 'akustik cover', 'piano cover'],
+        'muzik': ['türkçe rap', 'cover şarkılar türkçe', 'remix türkçe', 'akustik cover türkçe', 'piano cover türkçe'],
         'oldschool_rap': ['Ceza', 'Sagopa Kajmer', 'Allame', 'Mode XL', 'Fuat Ergin', 'Ati242'],
         'oyun': ['forza horizon 5','enis kirazoğlu'],
         'komedi': ['cem yılmaz','deep turkish web'],
@@ -125,7 +276,7 @@ def kesfet(category=None):
         for q in queries:
             try:
                 s = Search(q)
-                results = list(s.results)
+                results = list(s.videos)
                 while len(results) < limit:
                     more = s.get_next_results()
                     if not more:

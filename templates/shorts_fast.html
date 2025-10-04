@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Shorts - özgür yutup</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: #000;
+            color: white;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        .shorts-wrapper {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+            overflow-y: scroll;
+            scroll-snap-type: y mandatory;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+        }
+
+        .shorts-wrapper::-webkit-scrollbar {
+            display: none;
+        }
+
+        .short-video {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+            scroll-snap-align: start;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #000;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            background: #000;
+        }
+
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            pointer-events: none;
+        }
+
+        .top-bar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            padding: 15px 20px;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.7), transparent);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: auto;
+            z-index: 10;
+        }
+
+        .close-btn {
+            background: rgba(255,255,255,0.15);
+            border: none;
+            color: white;
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            font-size: 18px;
+            cursor: pointer;
+            backdrop-filter: blur(10px);
+            transition: background 0.2s;
+        }
+
+        .close-btn:active {
+            background: rgba(255,255,255,0.25);
+        }
+
+        .info-section {
+            position: absolute;
+            bottom: 90px;
+            left: 20px;
+            right: 85px;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .video-title {
+            font-size: 14px;
+            font-weight: 500;
+            margin-bottom: 6px;
+            text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+            line-height: 1.3;
+            overflow: hidden;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+        }
+
+        .video-channel {
+            font-size: 12px;
+            opacity: 0.85;
+            text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+        }
+
+        .actions {
+            position: absolute;
+            right: 12px;
+            bottom: 90px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            pointer-events: auto;
+            z-index: 10;
+        }
+
+        .action-btn {
+            background: rgba(40,40,40,0.7);
+            border: none;
+            color: white;
+            width: 46px;
+            height: 46px;
+            border-radius: 50%;
+            font-size: 20px;
+            cursor: pointer;
+            backdrop-filter: blur(8px);
+            transition: all 0.15s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .action-btn:active {
+            transform: scale(0.88);
+            background: rgba(60,60,60,0.8);
+        }
+
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.6);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            backdrop-filter: blur(5px);
+            z-index: 5;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid rgba(255,255,255,0.2);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .progress-bar {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            height: 2px;
+            background: rgba(255,255,255,0.2);
+            width: 100%;
+            z-index: 10;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: #ff0000;
+            width: 0%;
+            transition: width 0.1s linear;
+        }
+
+        .scroll-hint {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 11px;
+            opacity: 0.5;
+            text-align: center;
+            pointer-events: none;
+            animation: fadeOut 3s ease-out forwards;
+        }
+
+        @keyframes fadeOut {
+            0%, 70% { opacity: 0.5; }
+            100% { opacity: 0; }
+        }
+
+        .error-msg {
+            color: #ff4444;
+            font-size: 13px;
+            text-align: center;
+            padding: 0 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="shorts-wrapper" id="shortsWrapper">
+        {% for video in videos %}
+        <div class="short-video" data-video-url="{{ video.url }}" data-index="{{ loop.index0 }}">
+            <video 
+                id="video-{{ loop.index0 }}" 
+                playsinline 
+                loop 
+                preload="none"
+            ></video>
+
+            <div class="loading-overlay" id="loading-{{ loop.index0 }}">
+                <div class="spinner"></div>
+                <div style="font-size: 13px;">Yükleniyor...</div>
+            </div>
+
+            <div class="overlay">
+                <div class="top-bar">
+                    <button class="close-btn" onclick="goBack()">✕</button>
+                    <div style="font-weight: 600; font-size: 15px; letter-spacing: 0.5px;">SHORTS</div>
+                    <div style="width: 38px;"></div>
+                </div>
+
+                <div class="info-section">
+                    <div class="video-title">{{ video.title }}</div>
+                    <div class="video-channel">{{ video.channel }}</div>
+                </div>
+
+                <div class="actions">
+                    <button class="action-btn" onclick="togglePlay({{ loop.index0 }})" title="Oynat/Durdur">
+                        <span id="play-icon-{{ loop.index0 }}">▶</span>
+                    </button>
+                    <button class="action-btn" onclick="downloadVideo({{ loop.index0 }})" title="İndir">
+                        💾
+                    </button>
+                    <button class="action-btn" onclick="openOriginal('{{ video.url }}')" title="YouTube'da Aç">
+                        🔗
+                    </button>
+                </div>
+
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progress-{{ loop.index0 }}"></div>
+                </div>
+
+                {% if loop.index0 == 0 %}
+                <div class="scroll-hint">
+                    Kaydırarak geç ↑↓
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <script>
+        const wrapper = document.getElementById('shortsWrapper');
+        let currentIndex = 0;
+        let videos = document.querySelectorAll('.short-video');
+        let downloadQueue = new Set();
+        const videoFiles = {}; // Video dosya isimleri
+
+        function goBack() {
+            window.location.href = '{{ url_for("main_page") }}';
+        }
+
+        function openOriginal(url) {
+            window.open(url, '_blank');
+        }
+
+        function togglePlay(index) {
+            const video = document.getElementById(`video-${index}`);
+            const icon = document.getElementById(`play-icon-${index}`);
+            
+            // Sadece bu video oynatılacaksa, diğerlerini durdur
+            if (video.paused) {
+                pauseAllExcept(index);
+                video.play().catch(e => console.log('Play error:', e));
+                icon.textContent = '⏸';
+            } else {
+                video.pause();
+                icon.textContent = '▶';
+            }
+        }
+
+        // Video indir ve oynat
+        async function downloadAndPlay(index, autoplay = true) {
+            const videoElement = document.getElementById(`video-${index}`);
+            const container = videos[index];
+            const videoUrl = container.dataset.videoUrl;
+            const loading = document.getElementById(`loading-${index}`);
+            
+            // Zaten yüklenmişse direkt oynat
+            if (videoElement.src && videoElement.readyState >= 2) {
+                if (autoplay && index === currentIndex) {
+                    pauseAllExcept(index);
+                    videoElement.play().catch(e => {
+                        console.log('Play error:', e);
+                        // Ses olmadan oynatmayı dene
+                        videoElement.muted = true;
+                        videoElement.play();
+                    });
+                }
+                return;
+            }
+
+            // Zaten indiriliyor mu?
+            if (downloadQueue.has(index)) {
+                console.log(`Video ${index} zaten indiriliyor, bekleniyor...`);
+                return;
+            }
+            downloadQueue.add(index);
+
+            loading.classList.remove('hidden');
+            const loadingText = loading.querySelector('div:last-child');
+            loadingText.textContent = 'İndiriliyor...';
+
+            try {
+                console.log(`[${index}] İstek gönderiliyor: ${videoUrl}`);
+                
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 45000); // 45 saniye timeout
+                
+                const response = await fetch('/download_short', {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({ url: videoUrl }),
+                    signal: controller.signal
+                });
+
+                clearTimeout(timeoutId);
+                
+                console.log(`[${index}] Response alındı, status: ${response.status}`);
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                const data = await response.json();
+                console.log(`[${index}] JSON parse edildi:`, data);
+
+                if (data.success) {
+                    videoFiles[index] = data.filename;
+                    videoElement.src = `/static/${data.filename}`;
+                    
+                    console.log(`[${index}] Video src atandı, yükleniyor...`);
+                    loadingText.textContent = 'Video hazırlanıyor...';
+                    
+                    // Video yüklenene kadar bekle
+                    await new Promise((resolve, reject) => {
+                        const timeout = setTimeout(() => reject(new Error('Video yükleme zaman aşımı')), 20000);
+                        
+                        videoElement.onloadeddata = () => {
+                            clearTimeout(timeout);
+                            console.log(`[${index}] Video yüklendi`);
+                            resolve();
+                        };
+                        
+                        videoElement.onerror = () => {
+                            clearTimeout(timeout);
+                            reject(new Error('Video yükleme hatası'));
+                        };
+                        
+                        // Video yüklenmeye başladı
+                        videoElement.load();
+                    });
+                    
+                    loading.classList.add('hidden');
+                    
+                    // Sadece aktif video ise oynat
+                    if (autoplay && index === currentIndex) {
+                        // Tüm diğer videoları durdur
+                        pauseAllExcept(index);
+                        
+                        // Oynatmayı dene
+                        try {
+                            await videoElement.play();
+                            console.log(`[${index}] Video oynatılıyor`);
+                        } catch (playError) {
+                            console.log(`[${index}] Play error, muted deneniyor:`, playError);
+                            // Ses olmadan dene
+                            videoElement.muted = true;
+                            await videoElement.play();
+                            // 1 saniye sonra sesi aç
+                            setTimeout(() => {
+                                videoElement.muted = false;
+                            }, 1000);
+                        }
+                    } else {
+                        console.log(`[${index}] Video preload edildi, oynatılmadı`);
+                    }
+                } else {
+                    throw new Error(data.error || 'Bilinmeyen hata');
+                }
+            } catch (error) {
+                console.error(`[${index}] HATA:`, error);
+                
+                let errorMsg = 'Bir hata oluştu';
+                if (error.name === 'AbortError') {
+                    errorMsg = 'Zaman aşımı (45sn)';
+                } else if (error.message.includes('HTTP')) {
+                    errorMsg = 'Sunucu hatası';
+                } else if (error.message) {
+                    errorMsg = error.message;
+                }
+                
+                loading.innerHTML = `
+                    <div class="error-msg">
+                        ❌ ${errorMsg}
+                        <br><br>
+                        <button onclick="retryDownload(${index})" 
+                                style="padding:10px 20px;background:#ff0000;border:none;color:white;border-radius:25px;cursor:pointer;font-size:14px;">
+                            🔄 Tekrar Dene
+                        </button>
+                    </div>
+                `;
+            }
+
+            downloadQueue.delete(index);
+        }
+
+        // Tekrar deneme fonksiyonu
+        window.retryDownload = function(index) {
+            const loading = document.getElementById(`loading-${index}`);
+            loading.innerHTML = `
+                <div class="spinner"></div>
+                <div style="font-size: 13px;">Yükleniyor...</div>
+            `;
+            downloadAndPlay(index, index === currentIndex);
+        };
+
+        // Manuel indirme
+        async function downloadVideo(index) {
+            if (!videoFiles[index]) {
+                alert('Video henüz yüklenmedi');
+                return;
+            }
+            
+            const video = document.getElementById(`video-${index}`);
+            const link = document.createElement('a');
+            link.href = video.src;
+            link.download = videoFiles[index];
+            link.click();
+        }
+
+        // Belirtilen index hariç tüm videoları durdur
+        function pauseAllExcept(exceptIndex) {
+            videos.forEach((_, idx) => {
+                if (idx !== exceptIndex) {
+                    const v = document.getElementById(`video-${idx}`);
+                    if (v && !v.paused) {
+                        v.pause();
+                    }
+                }
+            });
+        }
+
+        // Uzaktaki videoların belleğini temizle
+        function cleanupDistantVideos(currentIdx) {
+            const keepRange = 2; // Önceki 2, sonraki 2 video tut
+            
+            videos.forEach((_, idx) => {
+                const distance = Math.abs(idx - currentIdx);
+                
+                if (distance > keepRange) {
+                    const v = document.getElementById(`video-${idx}`);
+                    if (v && v.src) {
+                        console.log(`[${idx}] Bellek temizleniyor (mesafe: ${distance})`);
+                        v.pause();
+                        v.removeAttribute('src');
+                        v.load(); // Boş yükle
+                        
+                        // Loading overlay'i göster
+                        const loading = document.getElementById(`loading-${idx}`);
+                        if (loading) {
+                            loading.innerHTML = `
+                                <div class="spinner"></div>
+                                <div style="font-size: 13px;">Yükleniyor...</div>
+                            `;
+                            loading.classList.add('hidden');
+                        }
+                    }
+                }
+            });
+        }
+
+        // Progress bar ve oynat/durdur ikonları
+        videos.forEach((container, idx) => {
+            const video = document.getElementById(`video-${idx}`);
+            const progress = document.getElementById(`progress-${idx}`);
+            const icon = document.getElementById(`play-icon-${idx}`);
+            
+            video.addEventListener('timeupdate', () => {
+                if (video.duration) {
+                    const percent = (video.currentTime / video.duration) * 100;
+                    progress.style.width = percent + '%';
+                }
+            });
+
+            video.addEventListener('play', () => icon.textContent = '⏸');
+            video.addEventListener('pause', () => icon.textContent = '▶');
+            
+            // Ekrana dokunarak oynat/durdur (sadece tap, swipe değil)
+            let videoTouchStartY = 0;
+            video.addEventListener('touchstart', (e) => {
+                videoTouchStartY = e.touches[0].clientY;
+            });
+
+            video.addEventListener('touchend', (e) => {
+                const touchEndY = e.changedTouches[0].clientY;
+                const diff = Math.abs(touchEndY - videoTouchStartY);
+                
+                // Küçük hareket = tap (oynat/durdur)
+                if (diff < 10) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    togglePlay(idx);
+                }
+            });
+        });
+
+        // Touch swipe desteği
+        let touchStartY = 0;
+        let touchStartX = 0;
+        let isSwiping = false;
+
+        wrapper.addEventListener('touchstart', (e) => {
+            touchStartY = e.touches[0].clientY;
+            touchStartX = e.touches[0].clientX;
+            isSwiping = false;
+        }, { passive: true });
+
+        wrapper.addEventListener('touchmove', (e) => {
+            if (!isSwiping) {
+                const touchY = e.touches[0].clientY;
+                const touchX = e.touches[0].clientX;
+                const diffY = Math.abs(touchY - touchStartY);
+                const diffX = Math.abs(touchX - touchStartX);
+                
+                // Dikey kaydırma mı?
+                if (diffY > diffX && diffY > 10) {
+                    isSwiping = true;
+                }
+            }
+        }, { passive: true });
+
+        // Scroll ile video değiştir
+        let scrollTimeout;
+        wrapper.addEventListener('scroll', () => {
+            clearTimeout(scrollTimeout);
+            scrollTimeout = setTimeout(() => {
+                const scrollTop = wrapper.scrollTop;
+                const newIndex = Math.round(scrollTop / window.innerHeight);
+                
+                if (newIndex !== currentIndex && newIndex >= 0 && newIndex < videos.length) {
+                    console.log(`Scroll: ${currentIndex} -> ${newIndex}`);
+                    
+                    // TÜM videoları durdur
+                    pauseAllExcept(-1);
+                    
+                    currentIndex = newIndex;
+                    
+                    // Yeni videoyu indir ve oynat (autoplay=true)
+                    downloadAndPlay(currentIndex, true);
+                    
+                    // Bir sonrakini preload et (autoplay=false)
+                    if (currentIndex + 1 < videos.length) {
+                        setTimeout(() => downloadAndPlay(currentIndex + 1, false), 1000);
+                    }
+                }
+            }, 150);
+        });
+
+        // İlk videoyu başlat
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                console.log('Sayfa yüklendi, ilk video başlatılıyor...');
+                downloadAndPlay(0);
+            }, 500);
+        });
+
+        // Sayfa görünür olduğunda videoyu oynat (tab değişiminde)
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && currentIndex === 0) {
+                const video = document.getElementById('video-0');
+                if (video && video.src && video.paused) {
+                    video.play().catch(e => console.log('Visibility play error:', e));
+                }
+            }
+        });
+
+        // Klavye kontrolleri
+        document.addEventListener('keydown', (e) => {
+            if (e.key === ' ') {
+                e.preventDefault();
+                togglePlay(currentIndex);
+            } else if (e.key === 'ArrowDown' && currentIndex < videos.length - 1) {
+                wrapper.scrollTo({
+                    top: (currentIndex + 1) * window.innerHeight,
+                    behavior: 'smooth'
+                });
+            } else if (e.key === 'ArrowUp' && currentIndex > 0) {
+                wrapper.scrollTo({
+                    top: (currentIndex - 1) * window.innerHeight,
+                    behavior: 'smooth'
+                });
+            }
+        });
+    </script>
+</body>
+</html>
